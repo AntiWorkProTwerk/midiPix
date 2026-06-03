@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.env
+*.ablx
+
+# Local test images (kept out of the repo)
+birdpic.jpg
+birdColor.jpg
+smilePic.png

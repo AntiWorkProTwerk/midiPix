@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Image to MIDI</title>
+  <style>
+    /* Reset */
+    *, *::before, *::after { box-sizing: border-box; }
+    *:not(dialog) { margin: 0; }
+    input, button { font: inherit; }
+
+    /* Live dark theme */
+    :root {
+      --p-live-ui-bg: hsl(0, 0%, 21%);
+      --p-live-control-bg: hsl(0, 0%, 16%);
+      --p-live-input-bg: hsl(0, 0%, 12%);
+      --p-live-text-primary: hsl(0, 0%, 71%);
+      --p-live-control-border: hsl(0, 0%, 7%);
+      --p-live-text-secondary: hsl(0, 0%, 41%);
+      --p-live-accent-primary: hsl(31, 100%, 67%);
+      --p-live-control-text--enabled: hsl(0, 0%, 7%);
+
+      --c-bg--0500: oklch(from var(--p-live-ui-bg) l c h);
+      --c-text-primary: oklch(from var(--p-live-text-primary) l c h);
+      --c-text-secondary: oklch(from var(--p-live-text-secondary) l c h);
+      --c-control-bg--400: oklch(from var(--p-live-control-bg) calc(l * 0.9) c h);
+      --c-control-bg--500: oklch(from var(--p-live-control-bg) l c h);
+      --c-control-border: oklch(from var(--p-live-control-border) l c h);
+      --c-control-outline: var(--c-text-secondary);
+      --c-control-on-foreground: oklch(from var(--p-live-control-text--enabled) l c h);
+      --c-input-bg-500: oklch(from var(--p-live-input-bg) l c h);
+      --c-highlight--primary: oklch(from var(--p-live-accent-primary) l c h);
+    }
+
+    html {
+      background-color: var(--c-bg--0500);
+      color: var(--c-text-primary);
+      font-family: "AbletonSansSmall", sans-serif;
+      font-size: 11.5px;
+      font-weight: 500;
+      -webkit-font-smoothing: antialiased;
+      height: 100%;
+    }
+
+    body {
+      height: 100%;
+      display: flex;
+      padding: 1em;
+    }
+
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75em;
+      width: 100%;
+    }
+
+    h1 {
+      font-size: 1.15rem;
+      font-weight: 600;
+      color: var(--c-text-primary);
+    }
+
+    .dropzone {
+      border: 1px dashed var(--c-control-outline);
+      border-radius: 4px;
+      background-color: var(--c-input-bg-500);
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      color: var(--c-text-secondary);
+      cursor: pointer;
+      padding: 0.75em;
+      user-select: none;
+    }
+    .dropzone.dragover {
+      border-color: var(--c-highlight--primary);
+      color: var(--c-text-primary);
+    }
+    .dropzone.loaded {
+      border-style: solid;
+      color: var(--c-text-primary);
+    }
+
+    .controls {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55em;
+      background-color: var(--c-control-bg--500);
+      border: 1px solid var(--c-control-border);
+      border-radius: 4px;
+      padding: 0.85em;
+    }
+
+    .slider-row {
+      display: grid;
+      grid-template-columns: 5.5em 1fr 2.5em;
+      align-items: center;
+      gap: 0.75em;
+    }
+    .slider-row label { white-space: nowrap; cursor: default; }
+    .slider-row .val {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      color: var(--c-text-primary);
+      background-color: var(--c-input-bg-500);
+      border: 1px solid var(--c-control-border);
+      border-radius: 2px;
+      padding: 1px 0;
+    }
+
+    /* Range sliders, Live-styled */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: var(--c-input-bg-500);
+      border: 1px solid var(--c-control-border);
+      border-radius: 3px;
+      outline: none;
+      cursor: pointer;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--c-highlight--primary);
+      border: 1px solid var(--c-control-border);
+      cursor: grab;
+    }
+    input[type="range"]::-webkit-slider-thumb:active { cursor: grabbing; }
+    input[type="range"]:focus { outline: 2px solid var(--c-control-outline); outline-offset: 2px; }
+
+    /* Toggle switch */
+    .toggle {
+      display: flex;
+      align-items: center;
+      gap: 0.5em;
+      cursor: pointer;
+      user-select: none;
+      padding-top: 0.15em;
+    }
+    .toggle input { position: absolute; opacity: 0; pointer-events: none; }
+    .toggle-track {
+      width: 30px;
+      height: 16px;
+      border-radius: 8px;
+      background: var(--c-input-bg-500);
+      border: 1px solid var(--c-control-border);
+      position: relative;
+      transition: background 0.12s ease;
+      flex: none;
+    }
+    .toggle-thumb {
+      position: absolute;
+      top: 1px;
+      left: 1px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--c-text-secondary);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .toggle input:checked + .toggle-track { background: var(--c-highlight--primary); }
+    .toggle input:checked + .toggle-track .toggle-thumb {
+      transform: translateX(14px);
+      background: var(--c-control-on-foreground);
+    }
+    .toggle input:focus + .toggle-track { outline: 2px solid var(--c-control-outline); outline-offset: 2px; }
+
+    .preview-wrap {
+      background-color: var(--c-input-bg-500);
+      border: 1px solid var(--c-control-border);
+      border-radius: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      min-height: 200px;
+    }
+    canvas { image-rendering: pixelated; max-width: 100%; max-height: 240px; }
+
+    .status { color: var(--c-text-secondary); min-height: 1.2em; }
+    .status.warn { color: var(--c-highlight--primary); }
+
+    .buttons { display: flex; gap: 0.5em; justify-content: flex-end; margin-top: auto; }
+
+    .alx-button {
+      font-size: 1rem;
+      line-height: 1;
+      background-color: var(--c-control-bg--500);
+      color: var(--c-text-primary);
+      border: 1px solid var(--c-control-border);
+      height: 22px;
+      padding: 0 1em;
+      border-radius: 1em;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .alx-button:hover { background-color: var(--c-control-bg--400); }
+    .alx-button:active, .alx-button.primary {
+      color: var(--c-control-on-foreground);
+      background-color: var(--c-highlight--primary);
+    }
+    .alx-button:focus { outline: 2px solid var(--c-control-outline); }
+    .alx-button:disabled { opacity: 0.4; cursor: default; }
+  </style>
+</head>
+
+<body>
+  <div class="form">
+    <h1>Image to MIDI</h1>
+
+    <div class="dropzone" id="dropzone">
+      Drag an image here, or click to browse
+    </div>
+    <input type="file" id="file" accept="image/*" style="display:none" />
+
+    <div class="controls">
+      <div class="slider-row">
+        <label for="width">Width</label>
+        <input type="range" id="width" min="1" max="256" value="64" />
+        <span class="val" id="widthVal">64</span>
+      </div>
+      <div class="slider-row">
+        <label for="height">Height</label>
+        <input type="range" id="height" min="1" max="127" value="36" />
+        <span class="val" id="heightVal">36</span>
+      </div>
+      <div class="slider-row">
+        <label for="basePitch">Base pitch</label>
+        <input type="range" id="basePitch" min="0" max="127" value="36" />
+        <span class="val" id="basePitchVal">36</span>
+      </div>
+      <div class="slider-row">
+        <label for="threshold">Edge thresh.</label>
+        <input type="range" id="threshold" min="0" max="127" value="24" />
+        <span class="val" id="thresholdVal">24</span>
+      </div>
+      <div class="slider-row">
+        <label for="connect">Connect</label>
+        <input type="range" id="connect" min="0" max="16" value="1" />
+        <span class="val" id="connectVal">1</span>
+      </div>
+      <label class="toggle" for="lumVel">
+        <input type="checkbox" id="lumVel" />
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span>Velocity from luminosity</span>
+      </label>
+    </div>
+
+    <div class="preview-wrap">
+      <canvas id="preview" width="320" height="180"></canvas>
+    </div>
+
+    <div class="status" id="status">No image loaded.</div>
+
+    <div class="buttons">
+      <button class="alx-button" id="cancel">Cancel</button>
+      <button class="alx-button primary" id="create" disabled>Create Notes</button>
+    </div>
+  </div>
+
+  <script>
+    // Clip length in beats, injected by the extension before the dialog opens.
+    const CLIP_DURATION = __CLIP_DURATION__;
+    const MAX_CELLS = 5000;
+
+    // ----- WebView2 / WebKit messaging shim (matches the SDK modal example) -----
+    const isWebKit = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.live;
+    const isWebView2 = window.chrome && window.chrome.webview;
+    function doSendMessage(message) {
+      if (isWebKit) window.webkit.messageHandlers.live.postMessage(message);
+      else if (isWebView2) window.chrome.webview.postMessage(message);
+    }
+    function closeWithResult(result) {
+      doSendMessage({ method: "close_and_send", params: [JSON.stringify(result)] });
+    }
+
+    const els = {
+      dropzone: document.getElementById("dropzone"),
+      file: document.getElementById("file"),
+      width: document.getElementById("width"),
+      widthVal: document.getElementById("widthVal"),
+      height: document.getElementById("height"),
+      heightVal: document.getElementById("heightVal"),
+      basePitch: document.getElementById("basePitch"),
+      basePitchVal: document.getElementById("basePitchVal"),
+      threshold: document.getElementById("threshold"),
+      thresholdVal: document.getElementById("thresholdVal"),
+      connect: document.getElementById("connect"),
+      connectVal: document.getElementById("connectVal"),
+      lumVel: document.getElementById("lumVel"),
+      preview: document.getElementById("preview"),
+      status: document.getElementById("status"),
+      cancel: document.getElementById("cancel"),
+      create: document.getElementById("create"),
+    };
+
+    let image = null;     // loaded HTMLImageElement
+    let lastNotes = [];    // most recently computed NoteDescription[]
+
+    function clampInt(v, lo, hi, dflt) {
+      const n = Math.round(Number(v));
+      if (!Number.isFinite(n)) return dflt;
+      return Math.min(hi, Math.max(lo, n));
+    }
+
+    // Build notes + draw a preview from the current image and settings.
+    function render() {
+      if (!image) return;
+
+      const width = clampInt(els.width.value, 1, 256, 64);
+      const height = clampInt(els.height.value, 1, 127, 36);
+      const basePitch = clampInt(els.basePitch.value, 0, 127, 36);
+      const threshold = clampInt(els.threshold.value, 0, 127, 24);
+      const connect = clampInt(els.connect.value, 0, 16, 1);
+      const lumVel = els.lumVel.checked; // velocity from pixel brightness vs edge strength
+
+      // Keep the numeric readouts in sync with the sliders.
+      els.widthVal.textContent = String(width);
+      els.heightVal.textContent = String(height);
+      els.basePitchVal.textContent = String(basePitch);
+      els.thresholdVal.textContent = String(threshold);
+      els.connectVal.textContent = String(connect);
+
+      // Sample the image down to width x height cells.
+      const off = document.createElement("canvas");
+      off.width = width;
+      off.height = height;
+      const octx = off.getContext("2d");
+      octx.drawImage(image, 0, 0, width, height);
+      const data = octx.getImageData(0, 0, width, height).data;
+
+      // Grayscale grid for edge detection.
+      const gray = new Float32Array(width * height);
+      for (let p = 0; p < width * height; p++) {
+        const i = p * 4;
+        gray[p] = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      }
+      // Clamped lookup so border cells reuse the nearest edge value.
+      const at = (x, y) => {
+        const cx = x < 0 ? 0 : x >= width ? width - 1 : x;
+        const cy = y < 0 ? 0 : y >= height ? height - 1 : y;
+        return gray[cy * width + cx];
+      };
+
+      const stepDuration = CLIP_DURATION / width;
+      const notes = [];
+
+      // Preview canvas: scale cells up to fill the display area.
+      const pv = els.preview;
+      const pctx = pv.getContext("2d");
+      const cellW = pv.width / width;
+      const cellH = pv.height / height;
+      pctx.fillStyle = "#1f1f1f";
+      pctx.fillRect(0, 0, pv.width, pv.height);
+
+      for (let row = 0; row < height; row++) {
+        const pitch = basePitch + (height - 1 - row);
+        if (pitch < 0 || pitch > 127) continue;
+
+        // Find the edge cells in this row (same pitch), left to right.
+        const cells = [];
+        for (let col = 0; col < width; col++) {
+          // Sobel edge detection — only outlines become notes, so flat
+          // regions stay empty instead of filling the grid.
+          const gx =
+            at(col - 1, row - 1) + 2 * at(col - 1, row) + at(col - 1, row + 1) -
+            at(col + 1, row - 1) - 2 * at(col + 1, row) - at(col + 1, row + 1);
+          const gy =
+            at(col - 1, row - 1) + 2 * at(col, row - 1) + at(col + 1, row - 1) -
+            at(col - 1, row + 1) - 2 * at(col, row + 1) - at(col + 1, row + 1);
+          const mag = Math.sqrt(gx * gx + gy * gy);
+
+          // ~1020 is a strong edge; normalise and clamp to 0..1.
+          const norm = Math.min(1, mag / 1020);
+          const edgeVel = Math.max(1, Math.round(norm * 127));
+
+          // Edge strength always decides placement (drop weak edges).
+          if (edgeVel < threshold) continue;
+
+          // Velocity is either the edge strength or the pixel's brightness.
+          const lum = gray[row * width + col]; // 0..255
+          const velocity = lumVel
+            ? Math.max(1, Math.round((lum / 255) * 127))
+            : edgeVel;
+          cells.push({ col, velocity });
+        }
+
+        // Merge same-pitch cells into sustained notes. "Connect" is the largest
+        // gap (in empty steps) that still gets bridged, so higher = more legato
+        // and fewer retriggers; 0 only joins directly-touching cells.
+        let k = 0;
+        while (k < cells.length) {
+          const startCol = cells[k].col;
+          let endCol = startCol;
+          let vel = cells[k].velocity;
+          let n = k + 1;
+          while (n < cells.length && cells[n].col - endCol - 1 <= connect) {
+            endCol = cells[n].col;
+            if (cells[n].velocity > vel) vel = cells[n].velocity; // loudest edge wins
+            n++;
+          }
+          const span = endCol - startCol + 1;
+
+          notes.push({
+            pitch,
+            startTime: startCol * stepDuration,
+            duration: span * stepDuration,
+            velocity: vel,
+          });
+
+          // Shade the merged note as one continuous bar in the preview.
+          const shade = Math.round((vel / 127) * 255);
+          pctx.fillStyle = "rgb(" + shade + "," + shade + "," + shade + ")";
+          pctx.fillRect(
+            startCol * cellW, row * cellH,
+            Math.ceil(span * cellW), Math.ceil(cellH),
+          );
+
+          k = n;
+        }
+      }
+
+      lastNotes = notes;
+
+      const cells = width * height;
+      const summary = notes.length + " notes of " + cells + " cells (" +
+        width + "×" + height + ").";
+      if (cells > MAX_CELLS) {
+        els.status.textContent = summary + " That's a lot; Live may get sluggish.";
+        els.status.classList.add("warn");
+      } else {
+        els.status.textContent = summary;
+        els.status.classList.remove("warn");
+      }
+      els.create.disabled = notes.length === 0;
+    }
+
+    function loadFile(file) {
+      if (!file || !file.type.startsWith("image/")) {
+        els.status.textContent = "That doesn't look like an image file.";
+        els.status.classList.add("warn");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          image = img;
+          els.dropzone.textContent = file.name + " — loaded";
+          els.dropzone.classList.add("loaded");
+          render();
+        };
+        img.onerror = () => {
+          els.status.textContent = "Could not decode that image.";
+          els.status.classList.add("warn");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // ----- Drag & drop + browse -----
+    els.dropzone.addEventListener("click", () => els.file.click());
+    els.file.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) loadFile(e.target.files[0]);
+    });
+    ["dragenter", "dragover"].forEach((ev) =>
+      els.dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.add("dragover");
+      })
+    );
+    ["dragleave", "drop"].forEach((ev) =>
+      els.dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        els.dropzone.classList.remove("dragover");
+      })
+    );
+    els.dropzone.addEventListener("drop", (e) => {
+      const dt = e.dataTransfer;
+      if (dt && dt.files && dt.files[0]) loadFile(dt.files[0]);
+    });
+    // Prevent the webview from navigating if a file is dropped outside the zone.
+    window.addEventListener("dragover", (e) => e.preventDefault());
+    window.addEventListener("drop", (e) => e.preventDefault());
+
+    // ----- Live re-render on control changes -----
+    // Keep readouts live even before an image is loaded (render() bails early
+    // with no image, so sync the labels here too).
+    function syncLabels() {
+      els.widthVal.textContent = els.width.value;
+      els.heightVal.textContent = els.height.value;
+      els.basePitchVal.textContent = els.basePitch.value;
+      els.thresholdVal.textContent = els.threshold.value;
+      els.connectVal.textContent = els.connect.value;
+    }
+    [els.width, els.height, els.basePitch, els.threshold, els.connect].forEach((el) =>
+      el.addEventListener("input", () => { syncLabels(); render(); })
+    );
+    els.lumVel.addEventListener("change", render);
+
+    // ----- Buttons / keyboard -----
+    els.cancel.addEventListener("click", () => closeWithResult({ notes: null }));
+    els.create.addEventListener("click", () => {
+      if (lastNotes.length > 0) closeWithResult({ notes: lastNotes });
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeWithResult({ notes: null });
+      if (e.key === "Enter" && !els.create.disabled) closeWithResult({ notes: lastNotes });
+    });
+  </script>
+</body>
+
+</html>
