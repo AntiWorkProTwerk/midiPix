@@ -255,6 +255,11 @@
         <span class="toggle-track"><span class="toggle-thumb"></span></span>
         <span>Velocity from luminosity</span>
       </label>
+      <label class="toggle" for="snapScale">
+        <input type="checkbox" id="snapScale" />
+        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+        <span id="snapScaleLabel">Snap to scale</span>
+      </label>
     </div>
 
     <div class="preview-wrap">
@@ -272,6 +277,10 @@
   <script>
     // Clip length in beats, injected by the extension before the dialog opens.
     const CLIP_DURATION = __CLIP_DURATION__;
+    // Live's current scale: { rootNote: 0..11, scaleName, scaleMode, intervals }.
+    // intervals are semitone offsets from the root (e.g. [0,2,4,5,7,9,11]).
+    const SCALE = __SCALE__;
+    const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
     const MAX_CELLS = 5000;
 
     // ----- WebView2 / WebKit messaging shim (matches the SDK modal example) -----
@@ -299,6 +308,8 @@
       connect: document.getElementById("connect"),
       connectVal: document.getElementById("connectVal"),
       lumVel: document.getElementById("lumVel"),
+      snapScale: document.getElementById("snapScale"),
+      snapScaleLabel: document.getElementById("snapScaleLabel"),
       preview: document.getElementById("preview"),
       status: document.getElementById("status"),
       cancel: document.getElementById("cancel"),
@@ -314,6 +325,18 @@
       return Math.min(hi, Math.max(lo, n));
     }
 
+    // Snap a MIDI pitch onto the nearest pitch in the given scale. Ties go to
+    // the lower pitch; candidates stay within the valid 0..127 MIDI range.
+    function snapToScale(pitch, root, intervals) {
+      const inScale = (p) => intervals.indexOf(((p - root) % 12 + 12) % 12) !== -1;
+      if (inScale(pitch)) return pitch;
+      for (let d = 1; d <= 12; d++) {
+        if (pitch - d >= 0 && inScale(pitch - d)) return pitch - d;
+        if (pitch + d <= 127 && inScale(pitch + d)) return pitch + d;
+      }
+      return pitch;
+    }
+
     // Build notes + draw a preview from the current image and settings.
     function render() {
       if (!image) return;
@@ -324,6 +347,7 @@
       const threshold = clampInt(els.threshold.value, 0, 127, 24);
       const connect = clampInt(els.connect.value, 0, 16, 1);
       const lumVel = els.lumVel.checked; // velocity from pixel brightness vs edge strength
+      const snapScale = els.snapScale.checked && SCALE.intervals.length > 0;
 
       // Keep the numeric readouts in sync with the sliders.
       els.widthVal.textContent = String(width);
@@ -365,8 +389,9 @@
       pctx.fillRect(0, 0, pv.width, pv.height);
 
       for (let row = 0; row < height; row++) {
-        const pitch = basePitch + (height - 1 - row);
+        let pitch = basePitch + (height - 1 - row);
         if (pitch < 0 || pitch > 127) continue;
+        if (snapScale) pitch = snapToScale(pitch, SCALE.rootNote, SCALE.intervals);
 
         // Find the edge cells in this row (same pitch), left to right.
         const cells = [];
@@ -509,6 +534,20 @@
       el.addEventListener("input", () => { syncLabels(); render(); })
     );
     els.lumVel.addEventListener("change", render);
+    els.snapScale.addEventListener("change", render);
+
+    // ----- Scale toggle: label it with Live's current scale, default its state
+    // to Live's global Scale Mode (still freely toggleable), or disable it -----
+    if (SCALE.intervals && SCALE.intervals.length > 0) {
+      els.snapScaleLabel.textContent =
+        "Snap to scale (" + NOTE_NAMES[SCALE.rootNote] + " " + SCALE.scaleName + ")";
+      // Default on/off to match Live's global Scale Mode; the user can override.
+      els.snapScale.checked = !!SCALE.scaleMode;
+    } else {
+      // No scale info from Live — nothing to snap onto.
+      els.snapScale.disabled = true;
+      els.snapScaleLabel.textContent = "Snap to scale (unavailable)";
+    }
 
     // ----- Buttons / keyboard -----
     els.cancel.addEventListener("click", () => closeWithResult({ notes: null }));
