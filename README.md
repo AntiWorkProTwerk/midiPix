@@ -2,6 +2,16 @@
 
 An [Ableton Live](https://www.ableton.com/) extension that turns an **image into MIDI notes** on a clip's note grid. Right-click a MIDI clip, drag in an image, and midiPix traces its outline onto the grid using edge detection.
 
+## ⬇️ Download
+
+**[Download midiPix-1.0.0.ablx →](https://github.com/AntiWorkProTwerk/midiPix/releases/latest/download/midiPix-1.0.0.ablx)**
+
+No build step needed — this is the ready-to-install extension file.
+
+**Install:** open Live's **Settings → Extensions** page and **drag the `.ablx` onto it**. Then right-click any MIDI clip → **Image to MIDI…**.
+
+> Requires a build of Ableton Live with Extensions support (Live 12 + the Extensions beta). All other releases are on the [Releases page](https://github.com/AntiWorkProTwerk/midiPix/releases).
+
 > Built with the Ableton Extensions SDK (`1.0.0-beta.0`).
 
 ## What it does
